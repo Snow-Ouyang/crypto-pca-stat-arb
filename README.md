@@ -12,7 +12,7 @@ The report is organised in this order:
 3. A pre-registered out-of-sample test on Binance perpetuals, 2022-10 to 2026-10 (section 4). The strategy **fails there: Sharpe −1.01 on validation and −2.07 on test**.
 4. Why it stopped working (section 5). The diagnosis is regime dependence.
 
-> **Correction to the previous version of this repository.** The old headline ("advanced PCA + optimizer, Sharpe 2.91") came from a backtest bug. When a held coin's row was missing from the signal panel, the engine closed the position at the *last signal price* rather than the real close. After the fix, that configuration has a Sharpe of 0.27; with a one-bar fill delay it is −0.41. The old code and reports are kept unchanged under [`legacy/`](legacy/), and the audit is in [`docs/BUG_AUDIT_zh.md`](docs/BUG_AUDIT_zh.md).
+> **Correction to the previous version of this repository.** The old headline ("advanced PCA + optimizer, Sharpe 2.91") came from a backtest bug. When a held coin's row was missing from the signal panel, the engine closed the position at the *last signal price* rather than the real close. After the fix, that configuration has a Sharpe of 0.27; with a one-bar fill delay it is −0.41. The original version (code, reports, README) is preserved under the git tag [`v1-original`](https://github.com/Snow-Ouyang/crypto-pca-stat-arb/tree/v1-original), and the audit is in [`docs/BUG_AUDIT_zh.md`](docs/BUG_AUDIT_zh.md).
 
 ---
 
@@ -231,5 +231,4 @@ docs/
   BUG_AUDIT_zh.md    stale-price exit bug, 2×2 ablation, walk-forward λ
   OOS_RESULT_zh.md   official validation verdicts (amendments 3–5)
   research_log/      one note per study, in order (Chinese)
-legacy/              the original pipeline, reports and README figures, unchanged
 ```
