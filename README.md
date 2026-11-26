@@ -4,9 +4,13 @@ An hourly cross-sectional crypto strategy built on rolling-PCA residuals and an 
 
 On the original FTX hourly data (2021-03 to 2022-09), the strategy earns a net Sharpe of **2.18 when filled at the signal bar's close and 2.06 when filled at the next hourly bar**, after 5 bp per side. A backcast on Binance spot data (2020) gives **1.68**.
 
-The parameters were chosen on the FTX data, so the strategy was then tested out of sample under a pre-registered protocol on Binance perpetuals (2022-10 to 2026-10). It **fails there: Sharpe −1.01 on validation and −2.07 on test**. The diagnosis is regime dependence. Data errors, execution timing, hedge cost and the number of principal components were each tested and ruled out.
+![In-sample equity](results/insample_ftx/equity_insample_ftx.png)
 
-![Sharpe by period](results/sharpe_by_period.png)
+The report is organised in this order:
+1. The strategy and its performance (sections 1–2).
+2. What the trades teach about the signal (section 3).
+3. A pre-registered out-of-sample test on Binance perpetuals, 2022-10 to 2026-10 (section 4). The strategy **fails there: Sharpe −1.01 on validation and −2.07 on test**.
+4. Why it stopped working (section 5). The diagnosis is regime dependence.
 
 > **Correction to the previous version of this repository.** The old headline ("advanced PCA + optimizer, Sharpe 2.91") came from a backtest bug. When a held coin's row was missing from the signal panel, the engine closed the position at the *last signal price* rather than the real close. After the fix, that configuration has a Sharpe of 0.27; with a one-bar fill delay it is −0.41. The old code and reports are kept unchanged under [`legacy/`](legacy/), and the audit is in [`docs/BUG_AUDIT_zh.md`](docs/BUG_AUDIT_zh.md).
 
@@ -37,7 +41,7 @@ The frozen code is [`strategy/frozen/oos_pipeline.py`](strategy/frozen/oos_pipel
 
 ## 2. Results, 2021-03 → 2022-09 (FTX hourly, in-sample)
 
-![In-sample equity](results/insample_ftx/equity_insample_ftx.png)
+The equity curves are at the top of this page.
 
 | Fill | Series | Sharpe [90% CI] | 2021 | 2022 (Jan–Sep) | Ann. return | Ann. vol | Max DD | Gross / cost / net per trade |
 |---|---|---|---:|---:|---:|---:|---:|---|
@@ -64,7 +68,70 @@ The same frozen rules on Binance spot (an earlier period not used for any fittin
 
 In 2018–2019 Binance listed too few USDT pairs to evaluate ([log 12](docs/research_log/12_backcast.md)).
 
-## 3. Out-of-sample: Binance USD-M perpetuals (pre-registered)
+## 3. Insights from the trades (FTX, in-sample, next-bar fill)
+
+Every figure here is rebuilt from the repo data by `python strategy/make_insight_figures.py`, which writes the figures and their CSVs to [`results/insights/`](results/insights/). The leg design came from these same patterns, so treat them as an explanation of the strategy, not as independent evidence. Section 4 has the independent test.
+
+### 3.1 The asymmetry that defines the two legs
+
+![Event study](results/insights/signal_event_study.png)
+
+The figure tracks the mean cumulative return versus the basket after every eligible coin-hour, with no strategy filters applied.
+- **Extreme dips (s < −2) bounce quickly.** They gain +4 bp in the first hour, peak at +13 bp around hour 7, and the bounce has faded by hour 24.
+  - This is the motivation for leg A's 6h hold.
+  - It also explains why leg A loses about 6 bp per trade when filled one bar late.
+- **Moderate strength (1 ≤ s < 2) keeps trending.** It rises steadily to +22 bp by hour 48, which is leg B's basis.
+- **Moderate weakness (−2 ≤ s < −1) does nothing.** It ends at −4 bp, so there is no symmetric short leg.
+- **Extreme strength (s ≥ 2) first gives back 13 bp, then trends to +31 bp.** Shorting it would lose over any horizon longer than a few hours.
+
+### 3.2 What a winning trade looks like
+
+![Example trades](results/insights/example_trades.png)
+
+Each panel shows the best trade per hour held in its leg. Rows, top to bottom: raw close (with the basket rebased to the entry price), s-score, and the OU half-life fitted at each hour.
+
+- **A, CEL (2021-07-23).**
+  - A 10% idiosyncratic drop pushed s to −3.3 while the half-life sat at 6h, meaning the residual was mean-reverting fast.
+  - The coin was bought one bar later and recovered within 11h: +12.3% versus the basket.
+- **B, DOGE (2021-04-13).**
+  - s sat inside [1, 2] for days with a half-life around 50h. This is the confirmation filter at work.
+  - The entry came just before the April 2021 rally, and the trade made +42% versus the basket over 48h.
+  - As the move started, **the OU fit broke down**: the half-life jumped above 400h and s turned meaningless (down to −10.5, then undefined). The model was saying "this is no longer mean-reverting", which is exactly the regime in which continuation pays.
+  - The position is held for a fixed 48h, so the broken s-score does not force an early exit.
+
+### 3.3 Half-life decides which leg a deviation belongs to
+
+![Half-life buckets](results/insights/halflife_buckets.png)
+
+- **Leg B pays only when the residual is slow.**
+  - Half-life below 18h: −58 and −78 bp per trade.
+  - Half-life 18–60h: +123 and +114 bp.
+  - A fast residual that drifts up is about to revert, not to trend.
+- **Leg A is noisy**, with the best evidence at 9–36h.
+- A half-life rule was later pre-registered and tested out of sample. It did not help (section 5).
+
+The 90% CIs resample whole entry days.
+
+### 3.4 When the signal fails, and what the filters remove
+
+![Failure examples](results/insights/failure_examples.png)
+
+- **Left: a slow residual, CEL in Oct 2021, half-life 45h.** The coin went sideways while the basket rallied. Its relative weakness persisted, and shortly after the exit the half-life climbed past 90h, a sign that the residual had started to trend.
+- **Right: a market shock, CVX in the LUNA week of May 2022.** Five coins were in the dip zone at the same hour and BTC's trend was down. The "dip" was the market, not the coin, and it kept falling versus the basket (−7.9% in 6h). The crowding filter and the trend filter both keep the strategy out of hours like this.
+
+![Filters](results/insights/filters_age_crowding.png)
+
+- **Confirmation (leg B).**
+  - A coin entering the zone for the first hour earns +11 bp.
+  - After 24h or more in the zone it earns +134 bp.
+- **Crowding.**
+  - Leg A works only when the coin is alone in its zone: +40 bp. With two or more coins it earns nothing or loses.
+  - Leg B falls steadily from +170 bp (alone) to −85 bp (nine or more coins).
+  - A crowded signal means the PCA factors have missed a market-wide move.
+
+## 4. Out-of-sample: Binance USD-M perpetuals (pre-registered)
+
+![Sharpe by period](results/sharpe_by_period.png)
 
 **Protocol**
 - The specification and code were frozen with sha256 before any Binance data was downloaded.
@@ -87,7 +154,15 @@ All rows use the 5-minute fill; the same-bar and next-bar fills give nearly iden
 
 The official validation verdict, with filters chosen on a validation grid, was −0.65; see [`docs/OOS_RESULT_zh.md`](docs/OOS_RESULT_zh.md).
 
-## 4. Why it stopped working: what was tested
+![Quarterly edge](results/out_of_sample/quarterly_edge.png)
+
+Per trade, the edge disappears after 2022Q3.
+- **Leg A** drops from 20–40 bp per quarter on FTX to scattered values around zero.
+- **Leg B** turns into large swings, from −227 bp in 2024Q4 to +104 bp in 2024Q1.
+
+2021Q1 covers only Mar 21–31.
+
+## 5. Why it stopped working: what was tested
 
 | Hypothesis | Test | Result |
 |---|---|---|
@@ -104,18 +179,20 @@ The official validation verdict, with filters chosen on a validation grid, was �
 - **Leg A.** The liquidity-provision premium for idiosyncratic dips in a rising market has shrunk below a 15 bp round-trip cost.
 - **Leg B.** It earns in slow, broad sector rotations (DeFi summer 2020, 2021H1) and loses badly in pump-and-dump regimes such as 2024Q4.
 
-## 5. Limitations
+## 6. Limitations
 
 - Hourly closes only, with no order-book data. Fees are 5 bp per side; funding, slippage and short-borrow constraints are not modelled. In 2020, spot markets offered no practical way to short the basket.
 - The FTX sample is short (19 months) and comes from a single exchange that later failed.
 - The two-leg design came from studying the same FTX data, so the in-sample section is optimistic. The out-of-sample sections are what count.
 
-## 6. Reproduce
+## 7. Reproduce
 
 ```bash
 pip install numpy pandas matplotlib
-python strategy/run_insample_ftx.py          # section 2 tables and figure, from the CSVs in data/ (~30 s)
+python strategy/run_insample_ftx.py          # section 2 tables and the equity figure, from the CSVs in data/ (~30 s)
+python strategy/make_insight_figures.py      # section 3 figures and CSVs
 python strategy/make_timeline_figure.py      # the Sharpe-by-period figure
+python strategy/make_edge_figure.py          # the quarterly edge figure (Binance part read from results/)
 
 # Binance out-of-sample (data not included; large download)
 cd strategy/binance
@@ -123,7 +200,8 @@ python download_binance.py --out ../../binance_data --start 2022-01 --end 2026-1
 python universe_symbols.py ../../binance_data symbols_5m.txt
 python download_binance.py --out ../../binance_data --start 2022-09 --end 2026-10 --interval 5m --symbols-file symbols_5m.txt
 python ../frozen/oos_pipeline.py prepare ../../binance_data ../../binance_prepared_v5
-python oos_by_year.py ../../binance_prepared_v5          # section 3 table (rebuilds the signal panel; slow)
+python oos_by_year.py ../../binance_prepared_v5          # section 4 table (rebuilds the signal panel; slow)
+python quarterly_edge.py ../../binance_prepared_v5       # Binance part of the quarterly edge figure
 
 # Binance spot backcast (2017-09 → 2021-12)
 cd ../backcast
@@ -134,18 +212,20 @@ python backcast.py run ../../binance_spot_prepared ../../results/out_of_sample/b
 
 Check the frozen files with `cd strategy/frozen && sha256sum -c FREEZE.sha256`.
 
-## 7. Repository layout
+## 8. Repository layout
 
 ```
 strategy/
   frozen/            frozen pipeline, spec (all amendments) and sha256 manifest
   run_insample_ftx.py
-  make_timeline_figure.py
+  insights.py, make_insight_figures.py
+  make_timeline_figure.py, make_edge_figure.py
   binance/           downloader, universe helper, out-of-sample evaluation
   backcast/          Binance spot backcast (2018–2021)
 data/                FTX hourly closes and the no-look-ahead top-40 universe
 results/
   insample_ftx/      summary.csv, by_year.csv, equity figure
+  insights/          section 3 figures and the numbers behind them
   out_of_sample/     Binance validation/test by year, spot backcast, PC-count sensitivity, quarterly edge
 docs/
   BUG_AUDIT_zh.md    stale-price exit bug, 2×2 ablation, walk-forward λ
