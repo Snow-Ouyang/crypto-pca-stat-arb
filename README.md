@@ -88,7 +88,7 @@ The figure tracks the mean cumulative return versus the basket after every eligi
 
 ![Example trades](results/insights/example_trades.png)
 
-Each panel shows the best trade per hour held in its leg. Rows, top to bottom: raw close (with the basket rebased to the entry price), s-score, and the OU half-life fitted at each hour.
+Each panel shows the best trade per hour held in its leg. Rows, top to bottom: raw close (with the basket rebased to the entry price), the s-score the strategy can use (0 < b < 1 and half-life ≤ 90h), and the OU half-life fitted at each hour.
 
 - **A, CEL (2021-07-23).**
   - A 10% idiosyncratic drop pushed s to −3.3 while the half-life sat at 6h, meaning the residual was mean-reverting fast.
@@ -96,7 +96,7 @@ Each panel shows the best trade per hour held in its leg. Rows, top to bottom: r
 - **B, DOGE (2021-04-13).**
   - s sat inside [1, 2] for days with a half-life around 50h. This is the confirmation filter at work.
   - The entry came just before the April 2021 rally, and the trade made +42% versus the basket over 48h.
-  - As the move started, **the OU fit broke down**: the half-life jumped above 400h and s turned meaningless (down to −10.5, then undefined). The model was saying "this is no longer mean-reverting", which is exactly the regime in which continuation pays.
+  - As the move started, **the OU fit broke down**. At 04-13 17:00 DOGE outran its factors by about 11% in one hour, and the AR(1) coefficient on its cumulative residual reached b ≥ 1. From then on, the half-life and s-score are undefined or unusable (grey in the figure). The model was saying "this is no longer mean-reverting", which is exactly the regime in which continuation pays.
   - The position is held for a fixed 48h, so the broken s-score does not force an early exit.
 
 ### 3.3 Half-life decides which leg a deviation belongs to

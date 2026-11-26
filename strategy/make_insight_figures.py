@@ -65,14 +65,36 @@ def bars(ax, tab, color, title, xlabel, cost=None):
     style(ax)
 
 
+def runs(mask):
+    """contiguous True runs of a boolean Series -> list of (start, end) timestamps (end = start of the next bar)."""
+    m = mask.to_numpy()
+    out, i = [], 0
+    while i < len(m):
+        if m[i]:
+            j = i
+            while j + 1 < len(m) and m[j + 1]:
+                j += 1
+            out.append((mask.index[i], mask.index[min(j + 1, len(m) - 1)]))
+            i = j + 1
+        else:
+            i += 1
+    return out
+
+
 def trade_panel(Pn, axp, axs, ticker, entry, exit_, zone, title, extra_hl_ax=None, before=96, after=48):
+    """Price (+ rebased basket), the s-score the strategy can use (0 < b < 1, half-life <= 90h) and the fitted half-life.
+    Hours where the coin is in the universe but the OU fit is not mean-reverting are shaded grey: no signal exists there."""
     i0, i1 = Pn.P.index.get_loc(entry), Pn.P.index.get_loc(exit_)
     w = slice(max(0, i0 - before), min(len(Pn.P) - 1, i1 + after) + 1)
-    px, s = Pn.P[ticker].iloc[w], Pn.S_raw[ticker].iloc[w]
+    px, s = Pn.P[ticker].iloc[w], Pn.S[ticker].iloc[w]
+    invalid = Pn.M[ticker].iloc[w] & s.isna()
     for ax in [axp, axs] + ([extra_hl_ax] if extra_hl_ax is not None else []):
         ax.axvspan(entry, exit_, color=YELLOW, alpha=0.18, lw=0)
         style(ax)
-    axp.plot(px.index, px.to_numpy(), color=BLUE, lw=1.6, label=f"{ticker} close")
+    for ax in [axs] + ([extra_hl_ax] if extra_hl_ax is not None else []):
+        for a, b in runs(invalid):
+            ax.axvspan(a, b, color="#b8b7b2", alpha=0.35, lw=0)
+    axp.plot(px.index, px.to_numpy(), color=BLUE, lw=1.6, label="coin close")
     bidx = np.exp(np.log1p(Pn.basket.iloc[w]).cumsum())
     bidx = bidx / bidx.at[entry] * Pn.P.at[entry, ticker]
     axp.plot(bidx.index, bidx.to_numpy(), color=INK2, lw=1.0, ls="--", label="EW basket (rebased to entry price)")
@@ -84,17 +106,14 @@ def trade_panel(Pn, axp, axs, ticker, entry, exit_, zone, title, extra_hl_ax=Non
     for z in zone:
         axs.axhline(z, color=ORANGE, lw=0.9, ls="--")
     axs.axhline(0, color=INK2, lw=0.6)
-    axs.set_ylabel("s-score", fontsize=8.5, color=INK2)
-    lo = np.nanmin(s.to_numpy()) if s.notna().any() else 0
+    axs.set_ylabel("s-score (usable)", fontsize=8.5, color=INK2)
     axs.set_ylim(-4.5, 4.5)
-    if lo < -4.5:
-        axs.annotate(f"off scale: min s = {lo:.1f}", (0.99, 0.06), xycoords="axes fraction", ha="right", fontsize=7.5, color=INK2)
     if extra_hl_ax is not None:
-        hl = Pn.HL_raw[ticker].iloc[w]
+        hl = Pn.HL_raw[ticker].iloc[w].where(lambda x: x <= 400)
         extra_hl_ax.plot(hl.index, hl.to_numpy(), color=AQUA, lw=1.2)
         extra_hl_ax.set_ylabel("OU half-life (h)", fontsize=8.5, color=INK2)
         extra_hl_ax.axhline(90, color=ORANGE, lw=0.9, ls="--")
-        extra_hl_ax.set_ylim(0, min(400, max(100, np.nanmax(hl.to_numpy()) * 1.05) if hl.notna().any() else 100))
+        extra_hl_ax.set_ylim(0, 400 if hl.max() > 100 else 100)
     last = extra_hl_ax if extra_hl_ax is not None else axs
     last.xaxis.set_major_locator(mdates.DayLocator(interval=2))
     last.xaxis.set_major_formatter(mdates.DateFormatter("%m-%d"))
@@ -152,8 +171,9 @@ def legend_bottom(fig, ax):
     h, l = ax.get_legend_handles_labels()
     h.append(plt.Rectangle((0, 0), 1, 1, color=YELLOW, alpha=0.3)); l.append("holding period")
     h.append(plt.Line2D([], [], color=ORANGE, ls="--", lw=0.9)); l.append("entry threshold / half-life cap (90h)")
-    fig.legend(h, l, frameon=False, fontsize=8, loc="lower center", ncol=6)
-    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    h.append(plt.Rectangle((0, 0), 1, 1, color="#b8b7b2", alpha=0.5)); l.append("OU fit not mean-reverting (b ≥ 1 or half-life > 90h): no signal")
+    fig.legend(h, l, frameon=False, fontsize=8, loc="lower center", ncol=4)
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
 
 
 def op_crowd():
