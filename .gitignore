@@ -18,3 +18,13 @@ reports/final_report/*_trade_stop_test/
 *.parquet
 *.feather
 *.pkl
+
+# Local caches and downloaded exchange data (rebuild with the scripts in strategy/)
+data/cache/
+binance_data/
+binance_prepared*/
+binance_spot_data/
+binance_spot_prepared/
+results/out_of_sample/backcast/
+# Local working folders from the 2026-11 study (curated copies live in docs/research_log/)
+*_2026-11/

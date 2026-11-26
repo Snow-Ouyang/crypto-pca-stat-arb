@@ -1,0 +1,7 @@
+execution,series,sharpe,ci05,ci95,ann_return,ann_vol,max_drawdown,gross_bp_per_trade,cost_bp_per_trade,net_bp_per_trade,time_in_market
+same_close,Portfolio (50/50),2.1772,0.999,3.2478,0.4861,0.2233,-0.1586,,,,
+same_close,A: extreme-dip rebound,1.321,0.1027,2.2817,0.324,0.2453,-0.1611,38.1017,15.1668,22.9349,0.1679
+same_close,B: strength continuation,1.6913,0.504,2.7805,0.6481,0.3832,-0.2785,93.9459,15.3263,78.6196,0.9854
+delay_1h,Portfolio (50/50),2.0625,0.8676,3.163,0.4501,0.2182,-0.1665,,,,
+delay_1h,A: extreme-dip rebound,1.0342,-0.2923,2.0393,0.2344,0.2267,-0.19,31.7598,15.1668,16.593,0.1679
+delay_1h,B: strength continuation,1.74,0.5534,2.8294,0.6657,0.3826,-0.2728,96.0847,15.3269,80.7578,0.9853
